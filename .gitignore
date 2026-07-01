@@ -23,6 +23,7 @@ ENV/
 data/
 demo_data/
 demo_predictions/
+results/
 hf-cache/
 logs/
 dist/

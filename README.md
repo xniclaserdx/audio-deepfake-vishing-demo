@@ -4,32 +4,137 @@ A small Flask web app for a "real or fake" listening game. The app plays an
 audio sample, lets the user guess whether it is authentic or synthetic, and then
 reveals the stored detector prediction and fake probability.
 
-This public repository intentionally contains only the demo app. It does not
-include training code, raw datasets, generated audio, private experiment logs,
-or local experiment material.
+This repository also includes the core training and inference scripts plus a
+pretrained classifier checkpoint. It also includes the denoising robustness
+experiment used to test whether speech enhancement helps under noisy conditions.
+Raw audio datasets and generated experiment results are intentionally not
+included.
 
 ## What Is Included
 
 - `game_app.py` - Flask backend for rounds, reveal logic, and audio streaming.
 - `templates/game.html` - Web UI.
 - `static/game.css` and `static/game.js` - Styling and frontend behavior.
-- `requirements.txt` - Minimal runtime dependency list.
+- `train.py` - Wav2Vec2-based training and evaluation pipeline.
+- `predict.py` - Segment-level inference for a WAV file.
+- `prepare_data.py` - Helper for building a local `data/real` and `data/fake` layout.
+- `denoising_experiment.py` - Fixed-checkpoint noise and denoising evaluation.
+- `models/best_classifier.pt` - Pretrained classifier checkpoint.
+- `requirements.txt` and `requirements-torch-*.txt` - Runtime and PyTorch dependencies.
 - `LICENSE` - MIT license.
 
 ## What Is Not Included
 
 - Audio datasets or WAV files.
-- Training scripts and checkpoints.
-- Generated figures, CSV exports, and local environment files.
+- Generated figures, prediction CSVs, metrics JSON files, and local run outputs.
+- Threshold/SNR sweep artifacts or exploratory embedding images.
+- Hugging Face caches, virtual environments, or local environment files.
 
-The demo expects local audio files and matching prediction CSVs. These are kept
-out of GitHub because audio datasets can be large and may have separate license
-conditions.
+Generated training outputs are written under `results/` by default. That folder
+is ignored by Git.
 
-## Expected Local Data Layout
+## Setup
 
-The default folders are `demo_data/` and `demo_predictions/`, but you can pass
-custom paths when starting the app.
+Create a virtual environment:
+
+```powershell
+python -m venv .venv
+```
+
+Install PyTorch for GPU:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-torch-gpu.txt
+```
+
+CPU fallback:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-torch-cpu.txt
+```
+
+Then install the remaining dependencies:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+## Use The Included Model
+
+Run inference on one WAV file:
+
+```powershell
+.\.venv\Scripts\python.exe predict.py path\to\audio.wav --checkpoint models\best_classifier.pt
+```
+
+The script prints segment-level fake probabilities and can optionally write JSON:
+
+```powershell
+.\.venv\Scripts\python.exe predict.py path\to\audio.wav --output results\prediction.json
+```
+
+## Train Your Own Model
+
+Training expects local WAV files in this layout:
+
+```text
+data/
+  real/
+    *.wav
+  fake/
+    *.wav
+```
+
+You can build that layout from two source folders:
+
+```powershell
+.\.venv\Scripts\python.exe prepare_data.py `
+  --real-root path\to\real_wavs `
+  --fake-root path\to\fake_wavs `
+  --output data
+```
+
+Then train:
+
+```powershell
+.\.venv\Scripts\python.exe train.py --data-dir data
+```
+
+By default, the best checkpoint is written to `models/best_classifier.pt`, while
+metrics and plots are written to `results/`.
+
+## Denoising Robustness Experiment
+
+The denoising experiment keeps the detector checkpoint fixed and compares four
+conditions:
+
+```text
+clean -> detector
+noise -> detector
+noise -> denoiser -> detector
+clean -> denoiser -> detector
+```
+
+Run it with:
+
+```powershell
+.\.venv\Scripts\python.exe denoising_experiment.py `
+  --data-dir data `
+  --checkpoint models\best_classifier.pt `
+  --experiment-dir results\denoising
+```
+
+The default denoiser model is `dns64`. Generated WAV exports, metrics, plots,
+prediction CSVs, and LaTeX snippets are written below `results/denoising/` and
+are ignored by Git.
+
+## Run The Web Demo
+
+The Flask app expects local audio files and matching prediction CSVs. These are
+kept out of GitHub because audio datasets can be large and may have separate
+license conditions.
+
+Expected local demo layout:
 
 ```text
 demo_data/
@@ -48,11 +153,17 @@ demo_data/
       *.wav
     fake/
       *.wav
+  test_clean_denoised/
+    real/
+      *.wav
+    fake/
+      *.wav
 
 demo_predictions/
   predictions_clean.csv
   predictions_noise.csv
   predictions_noise_denoised.csv
+  predictions_clean_denoised.csv
 ```
 
 Each prediction CSV must have the columns:
@@ -64,22 +175,13 @@ label,label_name,fake_probability,prediction,prediction_name
 Rows must be in the same sorted order as the WAV files inside the corresponding
 condition folder.
 
-## Setup
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-## Run
-
-Using the default local folders:
+Start the app:
 
 ```powershell
 .\.venv\Scripts\python.exe game_app.py
 ```
 
-Using explicit folders:
+Or pass explicit folders:
 
 ```powershell
 .\.venv\Scripts\python.exe game_app.py `
@@ -95,3 +197,12 @@ http://127.0.0.1:5000
 
 If no local samples are configured, the app still starts and shows a setup
 message instead of failing.
+
+After running the denoising experiment, the demo can be pointed at its local
+outputs:
+
+```powershell
+.\.venv\Scripts\python.exe game_app.py `
+  --data-root results\denoising\data `
+  --predictions-dir results\denoising\visualizations
+```

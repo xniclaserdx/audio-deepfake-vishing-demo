@@ -34,6 +34,12 @@ CONDITIONS = {
         "predictions": "predictions_noise_denoised.csv",
         "description": "Rauschen nach Denoising",
     },
+    "clean_denoised": {
+        "title": "Clean + Denoiser",
+        "folder": "test_clean_denoised",
+        "predictions": "predictions_clean_denoised.csv",
+        "description": "Sauberes Audio nach Denoising",
+    },
 }
 
 
