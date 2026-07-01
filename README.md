@@ -59,6 +59,65 @@ Then install the remaining dependencies:
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
+## Download Data
+
+The training pipeline needs one folder with authentic speech and one folder with
+synthetic speech. The setup used for this project is:
+
+- Real speech: [M-AILABS German corpus](https://github.com/coqui-ai/open-speech-corpora), usually distributed as `de_DE.tgz`.
+- Fake speech: [mueller91/MLAAD](https://huggingface.co/datasets/mueller91/MLAAD), German subset under `fake/de/`.
+
+Check the dataset pages and licenses before using or redistributing data. MLAAD
+is provided for non-commercial academic research use, and raw audio is not
+included in this repository.
+
+Create local download folders:
+
+```powershell
+New-Item -ItemType Directory -Force -Path downloads\m-ailabs
+New-Item -ItemType Directory -Force -Path downloads\MLAAD
+```
+
+Download and unpack M-AILABS German real speech:
+
+```powershell
+curl.exe -L --retry 10 -C - `
+  -o downloads\m-ailabs\de_DE.tgz `
+  https://ics.tau-ceti.space/data/Training/stt_tts/de_DE.tgz
+
+tar.exe -xzf downloads\m-ailabs\de_DE.tgz -C downloads\m-ailabs
+```
+
+Download the German fake subset of MLAAD from Hugging Face:
+
+```powershell
+.\.venv\Scripts\hf.exe auth login
+
+@'
+from huggingface_hub import snapshot_download
+
+snapshot_download(
+    repo_id="mueller91/MLAAD",
+    repo_type="dataset",
+    allow_patterns=["fake/de/**"],
+    local_dir="downloads/MLAAD",
+)
+'@ | .\.venv\Scripts\python.exe -
+```
+
+Build the training layout:
+
+```powershell
+.\.venv\Scripts\python.exe prepare_data.py `
+  --real-root downloads\m-ailabs `
+  --fake-root downloads\MLAAD\fake\de `
+  --output data `
+  --mode hardlink
+```
+
+If hardlinking fails because the source and output folders are on different
+drives, rerun the command with `--mode copy`.
+
 ## Use The Included Model
 
 Run inference on one WAV file:
