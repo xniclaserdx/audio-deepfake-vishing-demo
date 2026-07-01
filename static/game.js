@@ -10,6 +10,8 @@ const state = {
   },
 };
 
+const hasSamples = window.GAME_HAS_SAMPLES !== false;
+
 const audio = document.querySelector("#audio-player");
 const playButton = document.querySelector("#play-button");
 const newRoundButton = document.querySelector("#new-round-button");
@@ -55,6 +57,11 @@ function resetRoundUi() {
 }
 
 async function loadRound() {
+  if (!hasSamples) {
+    roundCondition.textContent = "Keine Samples konfiguriert";
+    return;
+  }
+
   resetRoundUi();
   roundCondition.textContent = "Lade Runde...";
   const response = await fetch(`/api/round?condition=${encodeURIComponent(state.condition)}`);
@@ -137,4 +144,8 @@ document.querySelectorAll(".condition-button").forEach((button) => {
   });
 });
 
-loadRound();
+if (hasSamples) {
+  loadRound();
+} else {
+  roundCondition.textContent = "Keine Samples konfiguriert";
+}

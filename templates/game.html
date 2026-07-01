@@ -15,6 +15,7 @@
           <p class="subline">Hör dir ein Sample an, triff deine Entscheidung und vergleiche sie danach mit dem Modell.</p>
         </div>
 
+        {% if has_samples %}
         <div class="condition-switch" role="group" aria-label="Audio-Modus">
           {% for condition in conditions %}
           <button
@@ -26,6 +27,12 @@
           </button>
           {% endfor %}
         </div>
+        {% else %}
+        <div class="setup-notice">
+          <strong>Keine Demo-Samples konfiguriert.</strong>
+          <span>Starte die App mit <code>--data-root</code> und <code>--predictions-dir</code>, um lokale Audios und Modellvorhersagen zu laden.</span>
+        </div>
+        {% endif %}
 
         <div class="play-surface">
           <div class="round-meta">
@@ -42,17 +49,17 @@
           <audio id="audio-player" preload="auto"></audio>
 
           <div class="audio-actions">
-            <button id="play-button" class="primary-button" type="button">Abspielen</button>
-            <button id="new-round-button" class="ghost-button" type="button">Neue Runde</button>
+            <button id="play-button" class="primary-button" type="button" {% if not has_samples %}disabled{% endif %}>Abspielen</button>
+            <button id="new-round-button" class="ghost-button" type="button" {% if not has_samples %}disabled{% endif %}>Neue Runde</button>
           </div>
         </div>
 
         <div class="guess-grid" role="group" aria-label="Deine Entscheidung">
-          <button class="guess-button real" data-guess="real" type="button">
+          <button class="guess-button real" data-guess="real" type="button" {% if not has_samples %}disabled{% endif %}>
             <span>Real</span>
             <small>echte Aufnahme</small>
           </button>
-          <button class="guess-button fake" data-guess="fake" type="button">
+          <button class="guess-button fake" data-guess="fake" type="button" {% if not has_samples %}disabled{% endif %}>
             <span>Fake</span>
             <small>synthetische Stimme</small>
           </button>
@@ -103,6 +110,9 @@
       </aside>
     </main>
 
+    <script>
+      window.GAME_HAS_SAMPLES = {{ "true" if has_samples else "false" }};
+    </script>
     <script src="{{ url_for('static', filename='game.js') }}"></script>
   </body>
 </html>

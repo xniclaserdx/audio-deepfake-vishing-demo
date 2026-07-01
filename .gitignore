@@ -21,6 +21,8 @@ ENV/
 
 # Local data, model caches, and packaging output
 data/
+demo_data/
+demo_predictions/
 hf-cache/
 logs/
 dist/

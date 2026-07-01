@@ -7,9 +7,9 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, render_template, request, send_file, url_for
 
 
-DEFAULT_DATA_ROOT = Path(os.environ.get("DEEPFAKE_GAME_DATA", "results/denoising/data"))
+DEFAULT_DATA_ROOT = Path(os.environ.get("DEEPFAKE_GAME_DATA", "demo_data"))
 DEFAULT_PREDICTIONS_DIR = Path(
-    os.environ.get("DEEPFAKE_GAME_PREDICTIONS", "results/denoising/visualizations")
+    os.environ.get("DEEPFAKE_GAME_PREDICTIONS", "demo_predictions")
 )
 
 LABEL_NAMES = {0: "real", 1: "fake"}
@@ -46,9 +46,10 @@ def create_app(
 
     @app.get("/")
     def index():
-        available_conditions = [
-            {"id": "mixed", "title": "Gemischt", "description": "Zufälliger Modus"},
-            *[
+        available_conditions = []
+        if registry["samples"]:
+            available_conditions.append({"id": "mixed", "title": "Gemischt", "description": "Zufälliger Modus"})
+            available_conditions.extend(
                 {
                     "id": condition,
                     "title": config["title"],
@@ -56,16 +57,20 @@ def create_app(
                 }
                 for condition, config in CONDITIONS.items()
                 if condition in registry["by_condition"]
-            ],
-        ]
+            )
+
         return render_template(
             "game.html",
             conditions=available_conditions,
+            has_samples=bool(registry["samples"]),
             sample_count=len(registry["samples"]),
         )
 
     @app.get("/api/round")
     def next_round():
+        if not registry["samples"]:
+            abort(503, description="No demo samples are configured.")
+
         requested_condition = request.args.get("condition", "mixed")
         if requested_condition == "mixed":
             condition = random.choice(list(registry["by_condition"]))
@@ -174,12 +179,6 @@ def load_registry(data_root: Path, predictions_dir: Path) -> dict:
 
         by_condition[condition] = condition_samples
 
-    if not samples:
-        raise RuntimeError(
-            "No game samples found. Expected denoising experiment WAVs and prediction CSVs under "
-            f"{data_root} and {predictions_dir}."
-        )
-
     return {
         "samples": samples,
         "by_condition": by_condition,
@@ -202,8 +201,7 @@ def read_predictions(path: Path) -> list[dict]:
 def parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Start the optional real/fake audio game. The submission zip includes prediction CSVs, "
-            "but not the large WAV data; pass the exported denoising experiment data folder explicitly."
+            "Start the real/fake audio game. Provide local audio folders and matching prediction CSVs."
         )
     )
     parser.add_argument(
