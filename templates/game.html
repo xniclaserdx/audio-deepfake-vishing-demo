@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Real or Fake Audio Game</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='game.css') }}">
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="game-stage" aria-labelledby="game-title">
+        <div class="stage-copy">
+          <p class="eyebrow">Audio Deepfake Detector</p>
+          <h1 id="game-title">Real oder Fake?</h1>
+          <p class="subline">Hör dir ein Sample an, triff deine Entscheidung und vergleiche sie danach mit dem Modell.</p>
+        </div>
+
+        <div class="condition-switch" role="group" aria-label="Audio-Modus">
+          {% for condition in conditions %}
+          <button
+            class="condition-button {% if condition.id == 'mixed' %}active{% endif %}"
+            data-condition="{{ condition.id }}"
+            title="{{ condition.description }}"
+          >
+            {{ condition.title }}
+          </button>
+          {% endfor %}
+        </div>
+
+        <div class="play-surface">
+          <div class="round-meta">
+            <span id="round-condition">Bereit</span>
+            <span>{{ sample_count }} Samples verfügbar</span>
+          </div>
+
+          <div class="signal-visual" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+
+          <audio id="audio-player" preload="auto"></audio>
+
+          <div class="audio-actions">
+            <button id="play-button" class="primary-button" type="button">Abspielen</button>
+            <button id="new-round-button" class="ghost-button" type="button">Neue Runde</button>
+          </div>
+        </div>
+
+        <div class="guess-grid" role="group" aria-label="Deine Entscheidung">
+          <button class="guess-button real" data-guess="real" type="button">
+            <span>Real</span>
+            <small>echte Aufnahme</small>
+          </button>
+          <button class="guess-button fake" data-guess="fake" type="button">
+            <span>Fake</span>
+            <small>synthetische Stimme</small>
+          </button>
+        </div>
+
+        <button id="reveal-button" class="reveal-button" type="button" disabled>Auflösen</button>
+
+        <section id="result-panel" class="result-panel hidden" aria-live="polite">
+          <div>
+            <p class="result-label">Deine Runde</p>
+            <h2 id="verdict">Noch keine Auswertung</h2>
+          </div>
+          <div class="result-grid">
+            <div>
+              <span>Wahrheit</span>
+              <strong id="actual-label">-</strong>
+            </div>
+            <div>
+              <span>KI sagt</span>
+              <strong id="ai-label">-</strong>
+            </div>
+            <div>
+              <span>Fake-Score</span>
+              <strong id="fake-score">-</strong>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <aside class="scoreboard" aria-label="Scoreboard">
+        <h2>Score</h2>
+        <div class="score-row">
+          <span>Runden</span>
+          <strong id="rounds-played">0</strong>
+        </div>
+        <div class="score-row">
+          <span>Du richtig</span>
+          <strong id="user-score">0</strong>
+        </div>
+        <div class="score-row">
+          <span>KI richtig</span>
+          <strong id="ai-score">0</strong>
+        </div>
+        <div class="score-row">
+          <span>Aktueller Tipp</span>
+          <strong id="current-guess">-</strong>
+        </div>
+      </aside>
+    </main>
+
+    <script src="{{ url_for('static', filename='game.js') }}"></script>
+  </body>
+</html>
