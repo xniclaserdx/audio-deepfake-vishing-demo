@@ -1,25 +1,41 @@
-.venv/
-.vscode/
+# Python bytecode and caches
 __pycache__/
 *.py[cod]
-*.pyo
 *$py.class
-
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .cache/
+
+# Virtual environments and local config
+.venv/
+venv/
+env/
+ENV/
 .env
 .env.*
 
+# IDE/editor state
+.vscode/
+.idea/
+
+# Local data, model caches, and packaging output
 data/
 hf-cache/
-dist/
 logs/
+dist/
+build/
+downloads/
+*.egg-info/
 
+# Submission/local helper files
+ps1.ps1
+
+# Archives and logs
 *.zip
 *.log
 
+# Raw or generated audio should not go to GitHub
 *.wav
 *.mp3
 *.flac
@@ -27,4 +43,7 @@ logs/
 *.ogg
 *.aac
 
-ps1.ps1
+# App/runtime scratch
+instance/
+.webassets-cache
+tempCodeRunnerFile.py
