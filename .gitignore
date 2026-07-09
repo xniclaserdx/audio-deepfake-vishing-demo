@@ -25,10 +25,12 @@ demo_data/
 demo_predictions/
 results/
 hf-cache/
+.hf-cache/
 logs/
 dist/
 build/
 downloads/
+registry-backups/
 *.egg-info/
 
 # Submission/local helper files

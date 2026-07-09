@@ -1,180 +1,101 @@
 # Audio Deepfake Vishing Demo
 
-A small Flask web app for a "real or fake" listening game. The app plays an
-audio sample, lets the user guess whether it is authentic or synthetic, and then
-reveals the stored detector prediction and fake probability.
+This repository contains a reproducible German audio-deepfake detector and a
+small Flask listening game. The included checkpoint combines a frozen
+`facebook/wav2vec2-base` encoder with a binary classifier trained to separate
+real and synthetic speech.
 
-This repository also includes the core training and inference scripts plus a
-pretrained classifier checkpoint. It also includes the denoising robustness
-experiment used to test whether speech enhancement helps under noisy conditions.
-Raw audio datasets and generated experiment results are intentionally not
-included.
+The raw audio is deliberately not stored in GitHub. It is large and has its own
+licensing conditions. Instead, the project downloads it directly from its
+original sources on the machine that runs the demo.
 
-## What Is Included
+## One-Command Demo (Windows)
 
-- `game_app.py` - Flask backend for rounds, reveal logic, and audio streaming.
-- `templates/game.html` - Web UI.
-- `static/game.css` and `static/game.js` - Styling and frontend behavior.
-- `train.py` - Wav2Vec2-based training and evaluation pipeline.
-- `predict.py` - Segment-level inference for a WAV file.
-- `prepare_data.py` - Helper for building a local `data/real` and `data/fake` layout.
-- `denoising_experiment.py` - Fixed-checkpoint noise and denoising evaluation.
-- `models/best_classifier.pt` - Pretrained classifier checkpoint.
-- `requirements.txt` and `requirements-torch-*.txt` - Runtime and PyTorch dependencies.
-- `LICENSE` - MIT license.
+Requirements: Windows, Python 3.10 or newer, internet access, and about 40 GB of free
+storage. An NVIDIA GPU is recommended but not required.
 
-## What Is Not Included
-
-- Audio datasets or WAV files.
-- Generated figures, prediction CSVs, metrics JSON files, and local run outputs.
-- Threshold/SNR sweep artifacts or exploratory embedding images.
-- Hugging Face caches, virtual environments, or local environment files.
-
-Generated training outputs are written under `results/` by default. That folder
-is ignored by Git.
-
-## Setup
-
-Create a virtual environment:
+Clone the repository, open PowerShell in the repository folder, then run:
 
 ```powershell
-python -m venv .venv
+powershell -ExecutionPolicy Bypass -File .\run_demo.ps1 -DownloadData
 ```
 
-Install PyTorch for GPU:
+On the first run the script will:
+
+1. Create `.venv` and install the matching PyTorch runtime (GPU automatically
+   when NVIDIA is available, otherwise CPU).
+2. Download and cache `facebook/wav2vec2-base`.
+3. Download the source datasets, stage 5,000 real and 5,000 fake WAV files, and
+   create a small local listening-game subset.
+4. Open the game at `http://127.0.0.1:5000`.
+
+The MLAAD download requires a free Hugging Face login. The script opens the
+normal login prompt on the first run. All later starts are simply:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-torch-gpu.txt
+powershell -ExecutionPolicy Bypass -File .\run_demo.ps1
 ```
 
-CPU fallback:
+The data transfer is sizeable: M-AILABS German speech is about 20 GB and the
+MLAAD German synthetic subset is about 10 GB. Both download paths resume after
+an interruption. The listening game itself uses only 8 samples per class and
+stores those local files in ignored folders.
+
+Use CPU explicitly when no GPU should be used:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-torch-cpu.txt
+powershell -ExecutionPolicy Bypass -File .\run_demo.ps1 -Device Cpu
 ```
 
-Then install the remaining dependencies:
+## Included Files
+
+- `models/best_classifier.pt`: pretrained binary classifier checkpoint.
+- `train.py`: frozen-Wav2Vec2 training, evaluation, and paper-ready plots.
+- `predict.py`: segment-level inference for a single WAV file.
+- `denoising_experiment.py`: fixed-checkpoint 10 dB noise and DNS64 denoising experiment.
+- `prepare_data.py`: creates the required `data/real` and `data/fake` layout.
+- `build_demo.py`: selects local examples and creates matching game predictions.
+- `setup.ps1`, `download_data.ps1`, and `run_demo.ps1`: the Windows setup and demo path.
+
+Raw WAV files, cached models, local data, visualizations, prediction CSVs, and
+research results are ignored by Git.
+
+## Data Sources
+
+The reproducible setup uses the following data sources:
+
+- Real German speech: [M-AILABS](https://github.com/coqui-ai/open-speech-corpora)
+  (`de_DE.tgz`).
+- Synthetic German speech: [MLAAD](https://huggingface.co/datasets/mueller91/MLAAD)
+  (`fake/de/`).
+
+The automatic downloader stages 5,000 WAV files per class with a fixed seed.
+It does not upload, redistribute, or commit raw audio. Review and comply with
+each source's license and access terms before use; MLAAD is intended for
+non-commercial academic research.
+
+## Manual Setup and Use
+
+The one-command path above is the recommended route. For individual commands:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+powershell -ExecutionPolicy Bypass -File .\download_data.ps1
 ```
 
-## Download Data
-
-The training pipeline needs one folder with authentic speech and one folder with
-synthetic speech. The setup used for this project is:
-
-- Real speech: [M-AILABS German corpus](https://github.com/coqui-ai/open-speech-corpora), usually distributed as `de_DE.tgz`.
-- Fake speech: [mueller91/MLAAD](https://huggingface.co/datasets/mueller91/MLAAD), German subset under `fake/de/`.
-
-Check the dataset pages and licenses before using or redistributing data. MLAAD
-is provided for non-commercial academic research use, and raw audio is not
-included in this repository.
-
-Create local download folders:
-
-```powershell
-New-Item -ItemType Directory -Force -Path downloads\m-ailabs
-New-Item -ItemType Directory -Force -Path downloads\MLAAD
-```
-
-Download and unpack M-AILABS German real speech:
-
-```powershell
-curl.exe -L --retry 10 -C - `
-  -o downloads\m-ailabs\de_DE.tgz `
-  https://ics.tau-ceti.space/data/Training/stt_tts/de_DE.tgz
-
-tar.exe -xzf downloads\m-ailabs\de_DE.tgz -C downloads\m-ailabs
-```
-
-Download the German fake subset of MLAAD from Hugging Face:
-
-```powershell
-.\.venv\Scripts\hf.exe auth login
-
-@'
-from huggingface_hub import snapshot_download
-
-snapshot_download(
-    repo_id="mueller91/MLAAD",
-    repo_type="dataset",
-    allow_patterns=["fake/de/**"],
-    local_dir="downloads/MLAAD",
-)
-'@ | .\.venv\Scripts\python.exe -
-```
-
-Build the training layout:
-
-```powershell
-.\.venv\Scripts\python.exe prepare_data.py `
-  --real-root downloads\m-ailabs `
-  --fake-root downloads\MLAAD\fake\de `
-  --output data `
-  --mode hardlink
-```
-
-If hardlinking fails because the source and output folders are on different
-drives, rerun the command with `--mode copy`.
-
-## Use The Included Model
-
-Run inference on one WAV file:
+Run the supplied detector on a WAV file:
 
 ```powershell
 .\.venv\Scripts\python.exe predict.py path\to\audio.wav --checkpoint models\best_classifier.pt
 ```
 
-The script prints segment-level fake probabilities and can optionally write JSON:
-
-```powershell
-.\.venv\Scripts\python.exe predict.py path\to\audio.wav --output results\prediction.json
-```
-
-## Train Your Own Model
-
-Training expects local WAV files in this layout:
-
-```text
-data/
-  real/
-    *.wav
-  fake/
-    *.wav
-```
-
-You can build that layout from two source folders:
-
-```powershell
-.\.venv\Scripts\python.exe prepare_data.py `
-  --real-root path\to\real_wavs `
-  --fake-root path\to\fake_wavs `
-  --output data
-```
-
-Then train:
+Train a new classifier after the data layout is ready:
 
 ```powershell
 .\.venv\Scripts\python.exe train.py --data-dir data
 ```
 
-By default, the best checkpoint is written to `models/best_classifier.pt`, while
-metrics and plots are written to `results/`.
-
-## Denoising Robustness Experiment
-
-The denoising experiment keeps the detector checkpoint fixed and compares four
-conditions:
-
-```text
-clean -> detector
-noise -> detector
-noise -> denoiser -> detector
-clean -> denoiser -> detector
-```
-
-Run it with:
+Run the denoising robustness experiment with the included checkpoint:
 
 ```powershell
 .\.venv\Scripts\python.exe denoising_experiment.py `
@@ -183,85 +104,17 @@ Run it with:
   --experiment-dir results\denoising
 ```
 
-The default denoiser model is `dns64`. Generated WAV exports, metrics, plots,
-prediction CSVs, and LaTeX snippets are written below `results/denoising/` and
-are ignored by Git.
-
-## Run The Web Demo
-
-The Flask app expects local audio files and matching prediction CSVs. These are
-kept out of GitHub because audio datasets can be large and may have separate
-license conditions.
-
-Expected local demo layout:
-
-```text
-demo_data/
-  test_clean/
-    real/
-      *.wav
-    fake/
-      *.wav
-  test_noise/
-    real/
-      *.wav
-    fake/
-      *.wav
-  test_noise_denoised/
-    real/
-      *.wav
-    fake/
-      *.wav
-  test_clean_denoised/
-    real/
-      *.wav
-    fake/
-      *.wav
-
-demo_predictions/
-  predictions_clean.csv
-  predictions_noise.csv
-  predictions_noise_denoised.csv
-  predictions_clean_denoised.csv
-```
-
-Each prediction CSV must have the columns:
-
-```text
-label,label_name,fake_probability,prediction,prediction_name
-```
-
-Rows must be in the same sorted order as the WAV files inside the corresponding
-condition folder.
-
-Start the app:
-
-```powershell
-.\.venv\Scripts\python.exe game_app.py
-```
-
-Or pass explicit folders:
-
-```powershell
-.\.venv\Scripts\python.exe game_app.py `
-  --data-root path\to\demo_data `
-  --predictions-dir path\to\demo_predictions
-```
-
-Open:
-
-```text
-http://127.0.0.1:5000
-```
-
-If no local samples are configured, the app still starts and shows a setup
-message instead of failing.
-
-After running the denoising experiment, the demo can be pointed at its local
-outputs:
+The denoising script uses `dns64` by default and writes its WAV exports,
+metrics, prediction CSVs, and figures under `results/denoising/`. To launch the
+game with those four conditions, use:
 
 ```powershell
 .\.venv\Scripts\python.exe game_app.py `
   --data-root results\denoising\data `
   --predictions-dir results\denoising\visualizations
 ```
+
+## License
+
+The project code is available under the [MIT License](LICENSE). Dataset licenses
+and terms remain with their respective providers.
