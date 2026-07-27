@@ -64,7 +64,7 @@ research results are ignored by Git.
 
 The reproducible setup uses the following data sources:
 
-- Real German speech: [M-AILABS](https://github.com/coqui-ai/open-speech-corpora)
+- Real German speech: [M-AILABS]([https://github.com/coqui-ai/open-speech-corpora](https://github.com/i-celeste-aurora/m-ailabs-dataset))
   (`de_DE.tgz`).
 - Synthetic German speech: [MLAAD](https://huggingface.co/datasets/mueller91/MLAAD)
   (`fake/de/`).
