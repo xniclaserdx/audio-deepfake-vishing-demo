@@ -171,10 +171,22 @@ def load_registry(data_root: Path, predictions_dir: Path) -> dict:
                 f"Condition {condition} has {len(files)} WAVs but {len(predictions)} prediction rows."
             )
 
+        if not files:
+            continue
+
         condition_samples = []
-        for (path, label), prediction_row in zip(files, predictions):
-            predicted_label = int(prediction_row["prediction"])
-            prediction_label = int(prediction_row["label"])
+        for line, ((path, label), row) in enumerate(zip(files, predictions), start=2):
+            location = f"{predictions_path}:{line}"
+            if "filename" in row and row["filename"] != path.name:
+                raise RuntimeError(f"{location}: expected filename {path.name}.")
+            try:
+                predicted_label = int(row["prediction"])
+                prediction_label = int(row["label"])
+                probability = float(row["fake_probability"])
+            except (KeyError, TypeError, ValueError) as error:
+                raise RuntimeError(f"{location}: invalid prediction row ({error}).") from error
+            if predicted_label not in LABEL_NAMES or not 0 <= probability <= 1:
+                raise RuntimeError(f"{location}: expected binary prediction and probability in [0, 1].")
             if prediction_label != label:
                 raise RuntimeError(
                     f"Label mismatch for {path.name}: file label {label}, prediction label {prediction_label}."
@@ -185,7 +197,7 @@ def load_registry(data_root: Path, predictions_dir: Path) -> dict:
                 "condition": condition,
                 "path": path.resolve(),
                 "label": label,
-                "fake_probability": float(prediction_row["fake_probability"]),
+                "fake_probability": probability,
                 "prediction": predicted_label,
             }
             samples.append(sample)

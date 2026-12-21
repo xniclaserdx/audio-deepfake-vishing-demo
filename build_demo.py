@@ -108,6 +108,7 @@ def predict_condition(
             prediction = int(probability >= 0.5)
             rows.append(
                 {
+                    "filename": path.name,
                     "label": label,
                     "label_name": LABEL_NAMES[label],
                     "fake_probability": f"{probability:.8f}",
