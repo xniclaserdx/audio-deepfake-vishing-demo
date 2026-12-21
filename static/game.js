@@ -1,6 +1,7 @@
 const state = {
   condition: "mixed",
   sample: null,
+  round: 0,
   guess: null,
   locked: false,
   score: {
@@ -33,7 +34,7 @@ function labelText(label) {
 }
 
 function setGuess(guess) {
-  if (state.locked) return;
+  if (!state.sample || state.locked) return;
   state.guess = guess;
   currentGuess.textContent = labelText(guess);
   revealButton.disabled = false;
@@ -43,10 +44,22 @@ function setGuess(guess) {
   });
 }
 
+function updateControls() {
+  playButton.disabled = !state.sample;
+  revealButton.disabled = !state.sample || !state.guess || state.locked;
+  document.querySelectorAll(".guess-button").forEach((button) => {
+    button.disabled = !state.sample || state.locked;
+  });
+}
+
 function resetRoundUi() {
+  state.sample = null;
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
   state.guess = null;
   state.locked = false;
-  revealButton.disabled = true;
+  updateControls();
   currentGuess.textContent = "-";
   resultPanel.classList.add("hidden");
   verdict.textContent = "Noch keine Auswertung";
@@ -62,15 +75,23 @@ async function loadRound() {
     return;
   }
 
+  const round = ++state.round;
   resetRoundUi();
   roundCondition.textContent = "Lade Runde...";
-  const response = await fetch(`/api/round?condition=${encodeURIComponent(state.condition)}`);
-  if (!response.ok) {
-    roundCondition.textContent = "Konnte keine Runde laden";
+  try {
+    const response = await fetch(`/api/round?condition=${encodeURIComponent(state.condition)}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) throw new Error(response.statusText);
+    const sample = await response.json();
+    if (round !== state.round) return;
+    state.sample = sample;
+  } catch {
+    if (round === state.round) roundCondition.textContent = "Konnte keine Runde laden";
     return;
   }
 
-  state.sample = await response.json();
+  updateControls();
   audio.src = state.sample.audio_url;
   audio.load();
   roundCondition.textContent = `${state.sample.condition_title}: ${state.sample.condition_description}`;
@@ -79,26 +100,28 @@ async function loadRound() {
 async function revealRound() {
   if (!state.sample || !state.guess || state.locked) return;
   state.locked = true;
-  revealButton.disabled = true;
+  updateControls();
 
-  const response = await fetch("/api/reveal", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      sample_id: state.sample.id,
-      guess: state.guess,
-    }),
-  });
-
-  if (!response.ok) {
-    verdict.textContent = "Auswertung fehlgeschlagen";
+  const round = state.round;
+  let result;
+  try {
+    const response = await fetch("/api/reveal", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sample_id: state.sample.id, guess: state.guess }),
+    });
+    if (!response.ok) throw new Error(response.statusText);
+    result = await response.json();
+  } catch {
+    if (round !== state.round) return;
+    state.locked = false;
+    updateControls();
+    verdict.textContent = "Auswertung fehlgeschlagen. Bitte erneut versuchen.";
     resultPanel.classList.remove("hidden");
     return;
   }
 
-  const result = await response.json();
+  if (round !== state.round) return;
   state.score.rounds += 1;
   state.score.user += result.user_correct ? 1 : 0;
   state.score.ai += result.ai_correct ? 1 : 0;
@@ -120,7 +143,12 @@ function updateScoreboard() {
 playButton.addEventListener("click", async () => {
   if (!audio.src) return;
   audio.currentTime = 0;
-  await audio.play();
+  const round = state.round;
+  try {
+    await audio.play();
+  } catch {
+    if (round === state.round) roundCondition.textContent = "Audio konnte nicht abgespielt werden.";
+  }
 });
 
 audio.addEventListener("play", () => signalVisual.classList.add("playing"));
