@@ -118,3 +118,18 @@ game with those four conditions, use:
 
 The project code is available under the [MIT License](LICENSE). Dataset licenses
 and terms remain with their respective providers.
+
+## Listening game tests
+
+Run these checks from the repository root with Flask installed and Node.js 20+
+available. The Python tests generate temporary WAV files. The JavaScript tests
+simulate delayed and failed requests using Node's built-in test runner.
+
+```powershell
+python -m unittest discover -s tests
+node --test tests/game.test.js
+```
+
+The game assigns random sample IDs at startup. Reload the page after restarting
+the server. New demo CSVs include a filename column that the game checks against
+the sorted WAV files. Older CSVs still rely on row order within each label.
