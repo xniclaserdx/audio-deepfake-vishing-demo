@@ -99,11 +99,15 @@ def create_app(
 
     @app.post("/api/reveal")
     def reveal():
-        payload = request.get_json(force=True)
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            abort(400, description="Expected a JSON object.")
         sample_id = payload.get("sample_id")
         user_guess = payload.get("guess")
 
-        if user_guess not in LABEL_IDS:
+        if not isinstance(sample_id, str) or not sample_id:
+            abort(400, description="Expected a sample ID.")
+        if not isinstance(user_guess, str) or user_guess not in LABEL_IDS:
             abort(400, description="Guess must be either 'real' or 'fake'.")
 
         sample = registry["by_id"].get(sample_id)

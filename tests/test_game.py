@@ -37,3 +37,11 @@ class GameTests(unittest.TestCase):
         self.assertTrue(result["user_correct"])
         self.assertFalse(result["ai_correct"])
         self.assertEqual(result["fake_probability_percent"], 87.5)
+
+    def test_invalid_requests(self):
+        client = self.client()
+        for body in ([], {}, {"sample_id": [], "guess": "real"}, {"sample_id": "x", "guess": {}}):
+            with self.subTest(body=body):
+                self.assertEqual(client.post("/api/reveal", json=body).status_code, 400)
+        self.assertEqual(client.post("/api/reveal", json={"sample_id": "x", "guess": "fake"}).status_code, 404)
+        self.assertEqual(client.get("/api/round?condition=missing").status_code, 400)
