@@ -2,6 +2,7 @@ import argparse
 import csv
 import os
 import random
+import secrets
 from pathlib import Path
 
 from flask import Flask, abort, jsonify, render_template, request, send_file, url_for
@@ -141,7 +142,10 @@ def create_app(
         sample = registry["by_id"].get(sample_id)
         if sample is None:
             abort(404)
-        return send_file(sample["path"], mimetype="audio/wav", conditional=True, max_age=60)
+        return send_file(
+            sample["path"], mimetype="audio/wav", download_name="sample.wav",
+            conditional=True, etag=sample_id, max_age=60,
+        )
 
     return app
 
@@ -164,7 +168,7 @@ def load_registry(data_root: Path, predictions_dir: Path) -> dict:
             )
 
         condition_samples = []
-        for index, ((path, label), prediction_row) in enumerate(zip(files, predictions), start=1):
+        for (path, label), prediction_row in zip(files, predictions):
             predicted_label = int(prediction_row["prediction"])
             prediction_label = int(prediction_row["label"])
             if prediction_label != label:
@@ -173,9 +177,9 @@ def load_registry(data_root: Path, predictions_dir: Path) -> dict:
                 )
 
             sample = {
-                "id": f"{condition}-{index:04d}",
+                "id": secrets.token_urlsafe(16),
                 "condition": condition,
-                "path": path,
+                "path": path.resolve(),
                 "label": label,
                 "fake_probability": float(prediction_row["fake_probability"]),
                 "prediction": predicted_label,
