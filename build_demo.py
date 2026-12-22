@@ -39,6 +39,8 @@ def reset_dir(path: Path) -> None:
 
 
 def selected_sources(data_dir: Path, samples_per_class: int, seed: int) -> dict[int, list[Path]]:
+    if samples_per_class < 1:
+        raise ValueError("Choose at least one sample per class.")
     selected = {}
     for label, label_name in LABEL_NAMES.items():
         paths = sorted((data_dir / label_name).glob("*.wav"))
@@ -65,9 +67,16 @@ def write_wav(path: Path, waveform: torch.Tensor) -> None:
 
 
 def create_conditions(args) -> None:
-    reset_dir(args.output_dir)
-    args.predictions_dir.mkdir(parents=True, exist_ok=True)
     sources = selected_sources(args.data_dir, args.samples_per_class, args.seed)
+    args.predictions_dir.mkdir(parents=True, exist_ok=True)
+    for condition in ("clean", "noise"):
+        directory = args.output_dir / f"test_{condition}"
+        if args.data_dir.resolve().is_relative_to(directory.resolve()):
+            raise ValueError(f"Demo output would overwrite the source data in {directory}.")
+    for condition in ("clean", "noise"):
+        # An interrupted rebuild must never serve predictions for the old audio.
+        (args.predictions_dir / f"predictions_{condition}.csv").unlink(missing_ok=True)
+        reset_dir(args.output_dir / f"test_{condition}")
     generator = torch.Generator().manual_seed(args.seed)
 
     for label, label_name in LABEL_NAMES.items():
