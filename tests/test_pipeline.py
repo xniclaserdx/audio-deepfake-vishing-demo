@@ -58,3 +58,16 @@ class PipelineTests(unittest.TestCase):
             metrics, _, _ = evaluate(torch.nn.Identity(), None, None, batches, loss, "cpu")
         self.assertAlmostEqual(metrics["loss"], loss(logits, labels).item(), places=6)
         self.assertAlmostEqual(metrics["avg_inference_time_seconds"], 5 / 3)
+
+    def test_invalid_prediction_settings(self):
+        from predict import parse_args
+
+        for flag, value in [("--running-window", "0"), ("--hop-seconds", "-1"), ("--threshold", "nan")]:
+            with (
+                self.subTest(flag=flag),
+                patch("sys.argv", ["predict.py", "sample.wav", flag, value]),
+                patch("sys.stderr", new_callable=StringIO) as stderr,
+                self.assertRaises(SystemExit),
+            ):
+                parse_args()
+            self.assertIn(flag, stderr.getvalue())

@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -34,7 +35,9 @@ def load_full_waveform(path: Path) -> torch.Tensor:
 
 
 def iter_segments(waveform: torch.Tensor, hop_seconds: float):
-    hop_length = max(1, int(hop_seconds * SAMPLE_RATE))
+    hop_length = int(hop_seconds * SAMPLE_RATE)
+    if hop_length < 1:
+        raise ValueError("The hop must cover at least one audio sample.")
     start = 0
 
     while start < waveform.numel():
@@ -56,12 +59,22 @@ def parse_args():
     parser.add_argument("--running-window", type=int, default=3)
     parser.add_argument("--threshold", type=float, default=0.5)
     parser.add_argument("--output", type=Path)
-    return parser.parse_args()
+    args = parser.parse_args()
+    if not math.isfinite(args.hop_seconds) or args.hop_seconds < 1 / SAMPLE_RATE:
+        parser.error("--hop-seconds must cover at least one audio sample")
+    if args.running_window < 1:
+        parser.error("--running-window must be positive")
+    if not 0 <= args.threshold <= 1:
+        parser.error("--threshold must be between 0 and 1")
+    return args
 
 
 @torch.no_grad()
 def main():
     args = parse_args()
+    waveform = load_full_waveform(args.audio)
+    if not waveform.numel():
+        raise ValueError(f"Empty audio file: {args.audio}")
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     checkpoint = torch.load(args.checkpoint, map_location=device)
@@ -75,7 +88,6 @@ def main():
     classifier.load_state_dict(checkpoint["state_dict"])
     classifier.eval()
 
-    waveform = load_full_waveform(args.audio)
     recent_probs = []
     results = []
 
