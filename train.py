@@ -2,6 +2,7 @@ import argparse
 import csv
 import json
 import random
+import subprocess
 import tempfile
 import time
 from collections import Counter
@@ -205,39 +206,29 @@ def add_background_noise(waveforms: torch.Tensor, snr_db: float) -> torch.Tensor
     return (waveforms + scale * noise).clamp(-1.0, 1.0)
 
 
-def mp3_codec_config(bit_rate: int):
-    try:
-        return torchaudio.io.CodecConfig(bit_rate=bit_rate)
-    except Exception:
-        return None
-
-
 def mp3_compress_one(waveform: torch.Tensor, bit_rate: int) -> torch.Tensor:
-    temp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as handle:
-            temp_path = Path(handle.name)
-
-        compression = mp3_codec_config(bit_rate)
-        save_kwargs = {"format": "mp3"}
-        if compression is not None:
-            save_kwargs["compression"] = compression
-
-        torchaudio.save(
-            str(temp_path),
-            waveform.unsqueeze(0).cpu(),
-            SAMPLE_RATE,
-            **save_kwargs,
-        )
-        compressed, sr = torchaudio.load(str(temp_path))
-        return fit_to_segment(mono_resample(compressed, sr))
-    except Exception as exc:
-        raise VariantUnavailable(
-            "MP3 robustness evaluation requires a torchaudio build with FFmpeg/MP3 support."
-        ) from exc
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
+    # A seekable output lets FFmpeg record the encoder delay and padding.
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "segment.mp3"
+        try:
+            subprocess.run(
+                [
+                    "ffmpeg", "-loglevel", "error", "-f", "f32le", "-ar", str(SAMPLE_RATE),
+                    "-ac", "1", "-i", "pipe:0", "-codec:a", "libmp3lame", "-b:a", str(bit_rate),
+                    str(path),
+                ],
+                input=waveform.detach().cpu().numpy().astype("<f4", copy=False).tobytes(),
+                capture_output=True,
+                check=True,
+            )
+        except FileNotFoundError as exc:
+            raise VariantUnavailable("MP3 evaluation requires FFmpeg on PATH.") from exc
+        except subprocess.CalledProcessError as exc:
+            raise VariantUnavailable(f"MP3 encoding failed: {exc.stderr.decode(errors='replace').strip()}") from exc
+        try:
+            return load_waveform(path)
+        except sf.LibsndfileError as exc:
+            raise VariantUnavailable(f"Could not decode the MP3 segment: {exc}") from exc
 
 
 def apply_test_variant(
