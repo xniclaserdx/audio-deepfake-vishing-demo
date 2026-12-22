@@ -29,16 +29,21 @@ function Invoke-Checked {
 
 $venvPython = Join-Path $repoRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $venvPython)) {
-    Invoke-Checked (Join-Path $repoRoot "setup.ps1") @("-Device", $Device, "-SkipModelDownload")
+    & (Join-Path $repoRoot "setup.ps1") -Device $Device -SkipModelDownload
 }
 
 if ($DownloadData) {
-    Invoke-Checked (Join-Path $repoRoot "download_data.ps1") @()
+    & (Join-Path $repoRoot "download_data.ps1")
 }
 
 $demoData = Join-Path $repoRoot "demo_data"
 $demoPredictions = Join-Path $repoRoot "demo_predictions"
-$demoReady = (Test-Path (Join-Path $demoData "test_clean\real")) -and (Test-Path (Join-Path $demoPredictions "predictions_clean.csv"))
+$demoReady = (Test-Path (Join-Path $demoPredictions "predictions_clean.csv")) -and
+             (Test-Path (Join-Path $demoPredictions "predictions_noise.csv")) -and
+             (Test-Path (Join-Path $demoData "test_clean\real")) -and
+             (Test-Path (Join-Path $demoData "test_clean\fake")) -and
+             (Test-Path (Join-Path $demoData "test_noise\real")) -and
+             (Test-Path (Join-Path $demoData "test_noise\fake"))
 $dataReady = (Test-Path (Join-Path $repoRoot "data\real")) -and (Test-Path (Join-Path $repoRoot "data\fake"))
 
 if (-not $demoReady -or $RebuildDemo) {

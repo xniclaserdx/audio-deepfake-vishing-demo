@@ -28,7 +28,7 @@ $venvPython = Join-Path $repoRoot ".venv\Scripts\python.exe"
 if (Test-Path $venvPython) {
     Invoke-Checked $venvPython @(
         "-c",
-        "import sys; assert sys.version_info >= (3, 10), sys.version; print('Using existing Python', sys.version.split()[0])"
+        "import sys; assert sys.version_info >= (3, 11), 'This .venv needs Python 3.11 or newer'; print('Using existing Python', sys.version.split()[0])"
     )
 } else {
     $pyLauncher = Get-Command py.exe -ErrorAction SilentlyContinue
@@ -36,7 +36,7 @@ if (Test-Path $venvPython) {
         $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
     }
     if ($null -eq $pyLauncher) {
-        throw "Python 3.10 or newer was not found. Install it from https://www.python.org/downloads/ and run this script again."
+        throw "Python 3.11 or newer was not found. Install it from https://www.python.org/downloads/ and run this script again."
     }
 
     $availablePythons = & $pyLauncher.Source -0p
@@ -47,7 +47,7 @@ if (Test-Path $venvPython) {
     Invoke-Checked $pyLauncher.Source @(
         $pythonSelector,
         "-c",
-        "import sys; assert sys.version_info >= (3, 10), sys.version; print('Using Python', sys.version.split()[0])"
+        "import sys; assert sys.version_info >= (3, 11), 'Install Python 3.11 or newer'; print('Using Python', sys.version.split()[0])"
     )
 
     Write-Host "Creating .venv..."
