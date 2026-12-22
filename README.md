@@ -1,112 +1,81 @@
-# Audio Deepfake Vishing Demo
+# German audio deepfake detection
 
-This repository contains a reproducible German audio-deepfake detector and a
-small Flask listening game. The included checkpoint combines a frozen
-`facebook/wav2vec2-base` encoder with a binary classifier trained to separate
-real and synthetic speech.
+Can you tell a real voice from a synthetic one after three seconds of German speech?
 
-The raw audio is deliberately not stored in GitHub. It is large and has its own
-licensing conditions. Instead, the project downloads it directly from its
-original sources on the machine that runs the demo.
+This listening game explores a challenge in voice phishing (vishing) prevention.
+Listen to a clean or noisy clip, decide whether the voice is synthetic, then
+compare your answer with the recording's label and a PyTorch classifier's prediction.
 
-## One-Command Demo (Windows)
+<img src="docs/listening-game.png" width="720" alt="The German listening game with a clean clip selected, Real and Fake buttons, and separate scores for the listener and model">
 
-Requirements: Windows, Python 3.10 or newer, internet access, and about 40 GB of free
-storage. An NVIDIA GPU is recommended but not required.
+## How it works
 
-Clone the repository, open PowerShell in the repository folder, then run:
+[Training](train.py) converts each recording to 16 kHz mono and takes the first
+three seconds, padding short clips with silence. A frozen Wav2Vec2 encoder produces
+a sequence of features. Averaging over time gives the classifier 768 values per clip.
+Only the classifier's **213,377 parameters** are trained, so the encoder can be
+reused without fine-tuning it on the German speech data.
+
+The [Flask app](game_app.py) serves clips and [precomputed predictions](build_demo.py),
+so each round runs without loading the model. The [denoising experiment](denoising_experiment.py)
+uses the same classifier on four versions of each clip to isolate the effect of
+adding noise and applying a speech denoiser.
+
+## Try one WAV file
+
+Use PowerShell on Windows with Python 3.11–3.13 and the `py` launcher. From the
+repository root, replace `sample.wav` with a local recording. This downloads
+the dependencies and `facebook/wav2vec2-base`. The [classifier](models/best_classifier.pt)
+is included, so you can skip the speech datasets.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\run_demo.ps1 -DownloadData
+$env:HF_HOME = "$env:LOCALAPPDATA\AudioDeepfakeVishingDemo\huggingface"
+powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Device Cpu
+.\.venv\Scripts\python.exe predict.py .\sample.wav
 ```
 
-On the first run the script will:
+[Prediction](predict.py) processes the whole file in three-second segments.
+The JSON shows each segment's score and the mean of up to three recent scores.
+The file is flagged if that running mean ever reaches 0.5. A high score suggests
+synthetic speech. It cannot establish a caller's identity or intent.
 
-1. Create `.venv` and install the matching PyTorch runtime (GPU automatically
-   when NVIDIA is available, otherwise CPU).
-2. Download and cache `facebook/wav2vec2-base`.
-3. Download the source datasets, stage 5,000 real and 5,000 fake WAV files, and
-   create a small local listening-game subset.
-4. Open the game at `http://127.0.0.1:5000`.
+## Play the listening game
 
-The MLAAD download requires a free Hugging Face login. The script opens the
-normal login prompt on the first run. All later starts are simply:
+For a small demo, place at least eight WAV files each in `data/real/` and
+`data/fake/`. Run the following command and open [localhost:5000](http://127.0.0.1:5000).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\run_demo.ps1
 ```
 
-The data transfer is sizeable: M-AILABS German speech is about 20 GB and the
-MLAAD German synthetic subset is about 10 GB. Both download paths resume after
-an interruption. The listening game itself uses only 8 samples per class and
-stores those local files in ignored folders.
-
-Use CPU explicitly when no GPU should be used:
+The first run creates clean and noisy versions of eight clips per class.
+Use `-RebuildDemo` after changing the recordings. The launcher can also set up
+a fresh clone and download the German datasets in one step.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\run_demo.ps1 -Device Cpu
+powershell -ExecutionPolicy Bypass -File .\run_demo.ps1 -DownloadData
 ```
 
-## Included Files
+Allow roughly 30 GB for downloads plus space for extraction and model files.
+The downloader stages up to 5,000 files per class from [M-AILABS](https://github.com/i-celeste-aurora/m-ailabs-dataset)
+and [MLAAD](https://huggingface.co/datasets/mueller91/MLAAD). MLAAD requires
+Hugging Face access and is intended for non-commercial academic research.
+Review each dataset's terms before use.
 
-- `models/best_classifier.pt`: pretrained binary classifier checkpoint.
-- `train.py`: frozen-Wav2Vec2 training, evaluation, and paper-ready plots.
-- `predict.py`: segment-level inference for a single WAV file.
-- `denoising_experiment.py`: fixed-checkpoint 10 dB noise and DNS64 denoising experiment.
-- `prepare_data.py`: creates the required `data/real` and `data/fake` layout.
-- `build_demo.py`: selects local examples and creates matching game predictions.
-- `setup.ps1`, `download_data.ps1`, and `run_demo.ps1`: the Windows setup and demo path.
-
-Raw WAV files, cached models, local data, visualizations, prediction CSVs, and
-research results are ignored by Git.
-
-## Data Sources
-
-The reproducible setup uses the following data sources:
-
-- Real German speech: [M-AILABS](https://github.com/i-celeste-aurora/m-ailabs-dataset)
-  (`de_DE.tgz`).
-- Synthetic German speech: [MLAAD](https://huggingface.co/datasets/mueller91/MLAAD)
-  (`fake/de/`).
-
-The automatic downloader stages 5,000 WAV files per class with a fixed seed.
-It does not upload, redistribute, or commit raw audio. Review and comply with
-each source's license and access terms before use; MLAAD is intended for
-non-commercial academic research.
-
-## Manual Setup and Use
-
-The one-command path above is the recommended route. For individual commands:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\setup.ps1
-powershell -ExecutionPolicy Bypass -File .\download_data.ps1
-```
-
-Run the supplied detector on a WAV file:
-
-```powershell
-.\.venv\Scripts\python.exe predict.py path\to\audio.wav --checkpoint models\best_classifier.pt
-```
-
-Train a new classifier after the data layout is ready:
+## Train and evaluate
 
 ```powershell
 .\.venv\Scripts\python.exe train.py --data-dir data
+.\.venv\Scripts\python.exe denoising_experiment.py --checkpoint results\best_classifier.pt --force
 ```
 
-Run the denoising robustness experiment with the included checkpoint:
+Training selects the checkpoint with the best validation F1 and saves it in
+`results/` alongside test metrics and plots. The optional MP3 test uses FFmpeg
+with `libmp3lame`. The second command compares clean clips and clips with added
+noise (10 dB signal-to-noise ratio), each with and without DNS64 denoising.
+`--force` regenerates the audio to avoid reusing earlier experiment settings.
 
-```powershell
-.\.venv\Scripts\python.exe denoising_experiment.py `
-  --data-dir data `
-  --checkpoint models\best_classifier.pt `
-  --experiment-dir results\denoising
-```
-
-The denoising script uses `dns64` by default and writes its WAV exports,
-metrics, prediction CSVs, and figures under `results/denoising/`. To launch the
-game with those four conditions, use:
+To hear all four conditions in the game, run the following command.
 
 ```powershell
 .\.venv\Scripts\python.exe game_app.py `
@@ -114,22 +83,22 @@ game with those four conditions, use:
   --predictions-dir results\denoising\visualizations
 ```
 
-## License
+### What the scores mean
 
-The project code is available under the [MIT License](LICENSE). Dataset licenses
-and terms remain with their respective providers.
+The split reserves about 15% of each class for validation and 15% for testing.
+The remaining 70% goes into training. Speakers and synthesis systems can appear
+in more than one split. Each class in the default setup comes from a different
+dataset, so the model may also pick up differences in recording conditions.
+Testing on unseen speakers and generators would better measure how well it
+generalizes to new calls.
 
-## Listening game tests
+## Tests
 
-Run these checks from the repository root with Flask installed and Node.js 20+
-available. The Python tests generate temporary WAV files. The JavaScript tests
-simulate delayed and failed requests using Node's built-in test runner.
+Run from the repository root after setup. The JavaScript tests use Node.js 20+.
 
 ```powershell
-python -m unittest discover -s tests
+.\.venv\Scripts\python.exe -m unittest discover -s tests
 node --test tests/game.test.js
 ```
 
-The game assigns random sample IDs at startup. Reload the page after restarting
-the server. New demo CSVs include a filename column that the game checks against
-the sorted WAV files. Older CSVs still rely on row order within each label.
+The code is available under the [MIT License](LICENSE). Audio stays local.
