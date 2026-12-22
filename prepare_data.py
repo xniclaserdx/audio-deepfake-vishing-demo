@@ -52,7 +52,7 @@ def place_file(source: Path, target: Path, mode: str) -> None:
             ) from exc
 
     if mode == "symlink":
-        target.symlink_to(source)
+        target.symlink_to(source.absolute())
         return
 
     raise ValueError(f"Unknown mode: {mode}")
@@ -115,6 +115,14 @@ def parse_args():
 
 def main():
     args = parse_args()
+
+    if args.limit_per_class is not None and args.limit_per_class < 1:
+        raise ValueError("--limit-per-class must be positive.")
+    for label in ("real", "fake"):
+        target = (args.output / label).resolve()
+        for source in (args.real_root.resolve(), args.fake_root.resolve()):
+            if source.is_relative_to(target) or target.is_relative_to(source):
+                raise ValueError(f"Keep source {source} separate from staging directory {target}.")
 
     real_wavs = find_wavs(args.real_root, args.real_include)
     fake_wavs = find_wavs(args.fake_root, args.fake_include)
