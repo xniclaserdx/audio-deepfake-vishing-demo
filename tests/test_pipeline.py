@@ -42,3 +42,19 @@ class PipelineTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Need at least"):
                 create_conditions(args)
             self.assertTrue(old_clip.exists())
+
+    def test_partial_batch_has_proportional_weight(self):
+        import torch
+        from train import evaluate
+
+        logits = torch.tensor([2.0, -2.0, 3.0])
+        labels = torch.tensor([1.0, 0.0, 0.0])
+        batches = [(logits[:2], labels[:2]), (logits[2:], labels[2:])]
+        loss = torch.nn.BCEWithLogitsLoss()
+        with (
+            patch("train.extract_embeddings", side_effect=[logits[:2], logits[2:]]),
+            patch("train.time.perf_counter", side_effect=[0, 4, 5, 6]),
+        ):
+            metrics, _, _ = evaluate(torch.nn.Identity(), None, None, batches, loss, "cpu")
+        self.assertAlmostEqual(metrics["loss"], loss(logits, labels).item(), places=6)
+        self.assertAlmostEqual(metrics["avg_inference_time_seconds"], 5 / 3)

@@ -290,9 +290,9 @@ def train_one_epoch(classifier, ssl_model, feature_extractor, loader, optimizer,
         loss.backward()
         optimizer.step()
 
-        total_loss += loss.item()
+        total_loss += loss.item() * labels.numel()
 
-    return total_loss / len(loader)
+    return total_loss / len(loader.dataset)
 
 
 def safe_roc_auc(labels, probs):
@@ -324,23 +324,26 @@ def evaluate(
     all_labels = []
     all_probs = []
     total_loss = 0.0
-    inference_times = []
+    inference_seconds = 0.0
+    on_cuda = torch.device(device).type == "cuda"
 
     for waveforms, labels in tqdm(loader, desc=f"Evaluating ({variant})"):
         waveforms = apply_test_variant(waveforms, variant, noise_snr_db, mp3_bitrate)
         waveforms = waveforms.to(device)
         labels = labels.to(device)
 
+        if on_cuda:
+            torch.cuda.synchronize(device)
         start = time.perf_counter()
         embeddings = extract_embeddings(waveforms, feature_extractor, ssl_model, device)
         logits = classifier(embeddings)
         probs = torch.sigmoid(logits)
-        end = time.perf_counter()
-
-        inference_times.append((end - start) / waveforms.shape[0])
+        if on_cuda:
+            torch.cuda.synchronize(device)
+        inference_seconds += time.perf_counter() - start
 
         loss = criterion(logits, labels)
-        total_loss += loss.item()
+        total_loss += loss.item() * labels.numel()
 
         all_labels.extend(labels.cpu().numpy())
         all_probs.extend(probs.cpu().numpy())
@@ -350,14 +353,14 @@ def evaluate(
     all_preds = (all_probs >= 0.5).astype(int)
 
     metrics = {
-        "loss": total_loss / len(loader),
+        "loss": total_loss / len(all_labels),
         "accuracy": accuracy_score(all_labels, all_preds),
         "precision": precision_score(all_labels, all_preds, zero_division=0),
         "recall": recall_score(all_labels, all_preds, zero_division=0),
         "f1": f1_score(all_labels, all_preds, zero_division=0),
         "roc_auc": safe_roc_auc(all_labels, all_probs),
         "average_precision": safe_average_precision(all_labels, all_probs),
-        "avg_inference_time_seconds": float(np.mean(inference_times)),
+        "avg_inference_time_seconds": inference_seconds / len(all_labels),
     }
 
     report = classification_report(
@@ -637,7 +640,7 @@ def parse_args():
     parser.add_argument("--lr", type=float, default=LR)
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--patience", type=int, default=3)
-    parser.add_argument("--output", type=Path, default=Path("models/best_classifier.pt"))
+    parser.add_argument("--output", type=Path, default=Path("results/best_classifier.pt"))
     parser.add_argument("--metrics-output", type=Path, default=Path("results/test_metrics.json"))
     parser.add_argument("--visuals-dir", type=Path, default=Path("results/visualizations"))
     parser.add_argument("--no-plots", action="store_true")
